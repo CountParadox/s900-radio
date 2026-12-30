@@ -10,7 +10,7 @@ final class Channel {
     /** Talkgroup 0 means listen to all of these: the main VKDMR groups. A list of 32 stops the module answering, so keep it to 16. */
     static final long[] VK = { 1, 5, 8, 9, 13, 53, 99, 113, 505, 530, 1910, 3801, 3802, 3803, 3809, 3810 };
     static String groupName(long g) {
-        if (g == 0) return "All VKDMR groups"; if (g == 505) return "505  Australia calling"; if (g == 9) return "9  Local repeater"; if (g == 5) return "5  VK broadcasts"; if (g == 1) return "1  Worldwide calling";
+        if (g == 0) return Model.me.groupList ? "All VKDMR groups" : "Listen only"; if (g == 505) return "505  Australia calling"; if (g == 9) return "9  Local repeater"; if (g == 5) return "5  VK broadcasts"; if (g == 1) return "1  Worldwide calling";
         if (g == 13) return "13  Worldwide English"; if (g == 99) return "99  Simplex"; if (g == 8) return "8  Regional"; if (g == 3) return "3  USA"; if (g == 30) return "30  JOTA"; if (g == 80) return "80  UK chat"; if (g == 530) return "530  New Zealand";
         if (g == 1910) return "1910  AR NSW linked"; if (g == 1911) return "1911  Far North Queensland"; if (g >= 1921 && g <= 1924) return g + "  Scouts Victoria"; if (g == 3810) return "3810  WICEN"; if (g == 53 || g >= 3801 && g <= 3809) return g + "  VK chat";
         if (g == 113 || g == 123 || g == 143 || g == 153) return g + "  International chat"; return "" + g;
@@ -27,8 +27,8 @@ final class Channel {
     static boolean inRange(long hz) { return hz >= 400000000 && hz <= 480000000; }
     static String mhz(long hz) { String s = String.format(Locale.US, "%.5f", hz / 1e6); return s.endsWith("0") ? s.substring(0, s.length() - 1) : s; }
     String detail() {
-        if (dmr) return "DMR   CC " + cc + "   " + (slot == 2 ? "either slot" : "slot " + (slot + 1)) + (tg == 0 ? "   all VKDMR TGs" : "   TG " + tg);
-        return "FM   " + (wide ? "25 kHz" : "12.5 kHz") + (tone > 0 ? "   " + toneText(tone) + (toneRx ? " required" : "") : "");
+        if (dmr) return "DMR   CC " + cc + (!Model.me.slots ? "" : slot == 2 ? "   either slot" : "   slot " + (slot + 1)) + (tg != 0 ? "   TG " + tg : Model.me.groupList ? "   all VKDMR TGs" : "   no TG");
+        return "FM" + (!Model.me.width ? "" : wide ? "   25 kHz" : "   12.5 kHz") + (tone > 0 ? "   " + toneText(tone) + (toneRx ? " required" : "") : "");
     }
     static String toneText(double t) { return String.format(Locale.US, "%.1f Hz", t); }
 

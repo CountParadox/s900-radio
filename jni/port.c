@@ -6,8 +6,8 @@
 #include <termios.h>
 #include <unistd.h>
 #define F(n) Java_org_s900_radio_Port_##n
-/* 57600 8N1 raw, no flow control. Returns the descriptor, or -errno. */
-JNIEXPORT jint JNICALL F(open)(JNIEnv *e, jclass c, jstring p) {
+/* 57600 or 115200, 8N1 raw, no flow control. Returns the descriptor, or -errno. */
+JNIEXPORT jint JNICALL F(open)(JNIEnv *e, jclass c, jstring p, jint baud) {
   const char *s = (*e)->GetStringUTFChars(e, p, 0);
   int fd = open(s, O_RDWR | O_NOCTTY | O_NONBLOCK), er = errno;
   (*e)->ReleaseStringUTFChars(e, p, s);
@@ -17,7 +17,7 @@ JNIEXPORT jint JNICALL F(open)(JNIEnv *e, jclass c, jstring p) {
   cfmakeraw(&t);
   t.c_cflag &= ~(CSTOPB | PARENB | CRTSCTS);
   t.c_cflag |= CS8 | CLOCAL | CREAD;
-  cfsetispeed(&t, B57600); cfsetospeed(&t, B57600);
+  speed_t v = baud == 115200 ? B115200 : B57600; cfsetispeed(&t, v); cfsetospeed(&t, v);
   t.c_cc[VMIN] = 0; t.c_cc[VTIME] = 0;
   tcflush(fd, TCIOFLUSH);
   if (tcsetattr(fd, TCSANOW, &t)) { er = errno; close(fd); return -er; }

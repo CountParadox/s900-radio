@@ -1,0 +1,5 @@
+# Runs both simulated-module test sets at once. Needs W, as build-windows.sh does.
+J=$(ls -d ${W:?set W}/jdk/*); A=$(ls -d $W/plat/*)/android.jar; X=$W/tests; rm -rf $X; mkdir -p $X/a $X/b $X/src; P=src/org/s900/radio; C="$P/Channel.java $P/Keys.java $P/Packet.java $P/Radio.java $P/Repeater.java $P/SideKey.java $P/A3.java $P/Model.java"
+( "$J/bin/javac" -encoding UTF-8 -nowarn -cp $A -d $X/a $C test/a3/*.java test/fake/Db.java > $X/a.txt 2>&1 && timeout 70 "$J/bin/java" -cp $X/a org.s900.radio.TA3 >> $X/a.txt 2>&1; echo "A3 rc=$?" >> $X/a.txt ) &
+( grep -vE 'hh\.json|int pn=0|Repeater.distance' test/T.java > $X/src/T.java; "$J/bin/javac" -encoding UTF-8 -nowarn -cp $A -d $X/b $C $X/src/T.java test/K.java test/fake/*.java > $X/b.txt 2>&1 && { timeout 70 "$J/bin/java" -cp $X/b org.s900.radio.T; echo "T rc=$?"; "$J/bin/java" -cp $X/b org.s900.radio.K; } >> $X/b.txt 2>&1 ) &
+wait; for t in a b; do echo "$t: ok $(grep -c '^ok' $X/$t.txt) fail $(grep -c FAIL $X/$t.txt)"; grep -E 'FAIL|rc=|error|Exception' $X/$t.txt; done

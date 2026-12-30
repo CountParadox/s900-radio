@@ -3,10 +3,10 @@ package org.s900.radio;
 import java.util.concurrent.*;
 
 /**
- * Driver for the BXC200 module. key() is the only code that presses PTT, and it refuses unless the last confirmed
+ * Driver for the BXC200 module in the S900A+. A3 replaces it on the A3 Pro. key() is the only code that presses PTT, and it refuses unless the last confirmed
  * channel was built for transmit, and is either in the 70 cm amateur band or a voice UHF CB channel in narrow FM.
  */
-final class Radio {
+class Radio {
     interface Events { void log(String s); void rssi(int v); void receiving(boolean on, String who); void info(String s); void tuned(int seq, boolean ok); void failed(String s); void silent(); void transmit(int status); }
 
     static final int VOLUME = 2, RSSI = 5, SQUELCH = 18, POWER = 23, GROUPS = 24, PRODUCT = 37, FIRMWARE = 38, BASEBAND = 39, LOCAL_ID = 36, TIMING = 4, CALL = 6, CHANNEL = 130;
@@ -28,6 +28,11 @@ final class Radio {
         if (type == Packet.READ) return op == VOLUME || op == RSSI || op == SQUELCH || op == POWER || op == PRODUCT || op == FIRMWARE || op == BASEBAND || op == LOCAL_ID;
         return type == Packet.WRITE && (op == VOLUME || op == SQUELCH || op == POWER || op == GROUPS || op == CHANNEL || op == TIMING || op == CALL || op == LOCAL_ID);
     }
+
+    /** False while the module does not hold the user's DMR ID, on radios where that can be checked. */
+    boolean idReady() { return true; }
+    /** For a driver that replaces this one: ends the unused worker without touching any control. */
+    void stopIdle() { cmd.shutdownNow(); }
 
     private int control(String name, int v) {
         int r = Port.control("/proc/" + name, Integer.toString(v));
@@ -79,7 +84,7 @@ final class Radio {
     void start(final Runnable ready) { cmd.execute(new Runnable() { public void run() {
         if (fd >= 0) return;
         unkey(); control("dmr_power", 0); control("dmr_download", 1); control("dmr", 0);
-        int f = Port.open("/dev/ttyMT1");
+        int f = Port.open("/dev/ttyMT1", 57600);
         if (f < 0) { ev.log("Could not open /dev/ttyMT1, error " + -f); ev.failed("The radio port did not open"); return; }
         fd = f; run = true; work.clear(); replies.clear();
         reader = new Thread() { public void run() { readLoop(); } }; reader.start();

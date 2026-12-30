@@ -19,6 +19,8 @@ final class Keys {
     static final String MAIN = "b:side";
     static final String[] ACTS = { "ptt", "next", "prev", "tgup", "tgdown", "scan", "monitor", "zone", "power", "volup", "voldown", "none" };
     static final String[] NAMES = { "Push to talk", "Next channel", "Previous channel", "Talkgroup up", "Talkgroup down", "Scan on or off", "Open squelch on or off", "Next zone", "High or low power", "Volume up", "Volume down", "Nothing" };
+    /** The jobs a key can have on this radio. */
+    static List<String> acts() { List<String> a = new ArrayList<>(Arrays.asList(ACTS)); if (!Model.me.scan) a.remove("scan"); return a; }
     static String name(String act) { int i = Arrays.asList(ACTS).indexOf(act); return i < 0 ? "Nothing" : NAMES[i]; }
 
     /** The next talkgroup number up or down, wrapping round. "All" (0) is left out because it cannot transmit. */
@@ -41,10 +43,13 @@ final class Keys {
     static final String[][] PRESET = {
         { "b:volup", "Knob right", "volup", "" }, { "b:voldown", "Knob left", "voldown", "" }, { "b:p0", "Left side, top button", "ptt", "1" }, { "b:p1", "Left side, first below PTT", "tgup", "1" },
         { "b:p2", "Left side, second below PTT", "tgdown", "1" }, { "k:27:212", "Right side button", "scan", "1" }, { "b:sos", "Orange button, held down", "none", "1" }, { "k:271:18", "Orange button, short press", "none", "1" } };
+    /** The A3 Pro, as seen from it: the knob sends its own key codes. Its volume buttons also work as normal volume keys, so they get no second job. */
+    static final String[][] PRESET_A3 = { { "b:ptt", "PTT button", "ptt", "1" }, { "k:279:115", "Knob right", "volup", "" }, { "k:280:114", "Knob left", "voldown", "" }, { "b:p1", "Volume up button", "none", "1" }, { "b:p2", "Volume down button", "none", "1" } };
     /** The same presses also arrive as key codes while the app is open. Those are dropped so that nothing happens twice. */
     static final String[][] TWIN = { { "k:142:88", MAIN }, { "k:268:0", MAIN }, { "k:131:59", "b:volup" }, { "k:269:0", "b:volup" }, { "k:132:60", "b:voldown" }, { "k:270:0", "b:voldown" }, { "k:267:231", "b:p0" }, { "k:24:115", "b:p1" }, { "k:25:114", "b:p2" } };
-    static String twin(String sig) { for (String[] t : TWIN) if (t[0].equals(sig)) return t[1]; return null; }
-    static boolean preset(String sig) { for (String[] p : PRESET) if (p[0].equals(sig)) return true; return false; }
+    static final String[][] TWIN_A3 = { { "k:278:61", "b:ptt" }, { "k:24:115", "b:p1" }, { "k:25:114", "b:p2" } };
+    static String twin(String sig) { for (String[] t : Model.me.twins()) if (t[0].equals(sig)) return t[1]; return null; }
+    static boolean preset(String sig) { for (String[] p : Model.me.keys()) if (p[0].equals(sig)) return true; return false; }
     static String key(int code, int scan) { return "k:" + code + ":" + scan; }
     /** The big side key also shows up as these key codes. They are never a different key. */
     static boolean main(String sig) { return sig.equals(MAIN) || MAIN.equals(twin(sig)); }
@@ -53,7 +58,7 @@ final class Keys {
     void put(Key k) { Key o = find(k.signal); if (o == null) all.add(k); else all.set(all.indexOf(o), k); }
     String save() { StringBuilder b = new StringBuilder(); for (Key k : all) b.append(k.signal).append('\t').append(k.act).append('\t').append(k.up ? 1 : 0).append('\t').append(k.label.replaceAll("\\s+", " ")).append('\n'); return b.toString(); }
     static Keys load(String s) {
-        Keys r = new Keys(); for (String[] p : PRESET) r.put(new Key(p[0], p[1], p[2], !p[3].isEmpty()));
+        Keys r = new Keys(); for (String[] p : Model.me.keys()) r.put(new Key(p[0], p[1], p[2], !p[3].isEmpty()));
         for (String l : s.split("\n")) { String[] p = l.split("\t", 4); if (p.length != 4 || main(p[0])) continue; if (twin(p[0]) != null) p[0] = twin(p[0]); Key was = r.find(p[0]); boolean up = was != null ? was.up : p[2].equals("1"); r.put(new Key(p[0], p[3], Arrays.asList(ACTS).contains(p[1]) && (up || !p[1].equals("ptt")) ? p[1] : "none", up)); }
         return r;
     }

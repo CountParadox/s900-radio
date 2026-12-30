@@ -1,7 +1,7 @@
 package org.s900.radio;
 import java.util.*; import java.util.concurrent.*;
 class Port { static volatile boolean dead; static volatile Packet call; static volatile int pw=-1; static Map<String,String> ctl=new ConcurrentHashMap<>(); static List<String> hist=Collections.synchronizedList(new ArrayList<>()); static BlockingQueue<byte[]> q=new LinkedBlockingQueue<>(); static Packet.Decoder d=new Packet.Decoder();
- static int open(String p){return 5;} static void close(int f){}
+ static int open(String p,int baud){return 5;} static void close(int f){}
  static void emit(Packet p){ byte[] b=p.encode(); q.add(Arrays.copyOf(b,3)); q.add(Arrays.copyOfRange(b,3,b.length)); }
  static int read(int f,byte[] b,int ms){ try{ byte[] x=q.poll(ms,TimeUnit.MILLISECONDS); if(x==null)return 0; System.arraycopy(x,0,b,0,x.length); return x.length;}catch(InterruptedException e){return 0;} }
  static int write(int f,byte[] b){ if(dead) return b.length; d.add(b,b.length); Packet p; while((p=d.next())!=null){ byte[] r={0,0};

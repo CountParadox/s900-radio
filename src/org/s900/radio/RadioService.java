@@ -74,7 +74,7 @@ public class RadioService extends Service implements Radio.Events {
 
     // Two of the side buttons are also Android volume keys. While they have a radio job, this keeps them from changing the phone's volume too.
     private android.media.session.MediaSession session; private VolumeProvider knob;
-    private void hush() { if (session != null) { Keys.Key a = keys.find("b:p1"), b = keys.find("b:p2"); session.setActive(a != null && !a.act.equals("none") || b != null && !b.act.equals("none")); } }
+    private void hush() { if (session != null) { Keys.Key a = keys.find("b:p1"), b = keys.find("b:p2"); session.setActive(Model.me == Model.A3PRO || a != null && !a.act.equals("none") || b != null && !b.act.equals("none")); } }
     private void knob() {
         knob = new VolumeProvider(VolumeProvider.VOLUME_CONTROL_ABSOLUTE, 9, volume) { @Override public void onAdjustVolume(int d) { } @Override public void onSetVolumeTo(int v) { ui.post(() -> level(Radio.VOLUME, v - volume)); } };
         session = new android.media.session.MediaSession(this, "S900 Radio"); session.setPlaybackToRemote(knob);
@@ -108,7 +108,8 @@ public class RadioService extends Service implements Radio.Events {
     /** Why PTT would not work now, or null. */
     String blocked() {
         if (!ready || now == null) return "The radio is not ready"; if (call().isEmpty()) return "Save your callsign in More"; if (teaching) return "Teaching a key"; if (scanning) return "Stop the scan first"; if (finding) return "Stop the finder first";
-        if (!now.canTransmit()) return now.zone.equals(Db.CB) ? "No voice on this CB channel" : "Outside 430 to 450 MHz"; if (now.dmr && now.tg == 0) return "Pick one talkgroup to transmit"; if (now.dmr && dmrId() == 0) return "Set your DMR ID in More"; return confirmed ? null : TUNING;
+        String no = Model.me.refuses(now); if (no != null) return no;
+        if (!now.canTransmit()) return now.zone.equals(Db.CB) ? "No voice on this CB channel" : "Outside 430 to 450 MHz"; if (now.dmr && now.tg == 0) return "Pick one talkgroup to transmit"; if (now.dmr && dmrId() == 0) return "Set your DMR ID in More"; if (now.dmr && confirmed && !radio.idReady()) return "The radio has not taken your DMR ID"; return confirmed ? null : TUNING;
     }
     static final String TUNING = "Still tuning"; long tunedAt;
     private final Runnable timeUp = () -> { if (sending) { String by = heldBy; ptt(false); txText = "Stopped at the " + LIMIT + " second limit"; if (by != null) { heldBy = null; if (by.equals(Keys.MAIN)) setSide(false); else { Keys.Key k = keys.find(by); if (k != null) { k.act = "none"; saveKeys(); } } if (!by.equals(PIC)) txText = "That PTT key was held for 3 minutes, so it is now off. See More."; } changed(); } };
@@ -131,7 +132,7 @@ public class RadioService extends Service implements Radio.Events {
     /** Ways of getting the phone's sound to the transmitter: the radio's switch setting, the phone output, and a description. */
     static final int[][] ROUTES = { { 13, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }, { 9, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }, { 11, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }, { 9, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }, { 11, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }, { 9, AudioDeviceInfo.TYPE_WIRED_HEADPHONES }, { 11, AudioDeviceInfo.TYPE_WIRED_HEADPHONES } };
     static final String[] ROUTE = { "Loudspeaker into the microphone", "Earpiece output, switch 9", "Earpiece output, switch 11", "Speaker output, switch 9", "Speaker output, switch 11", "Headset output, switch 9", "Headset output, switch 11" };
-    int route() { return Math.max(0, Math.min(ROUTES.length - 1, prefs.getInt("route", 0))); }
+    int route() { return !Model.me.soundRoutes ? 0 : Math.max(0, Math.min(ROUTES.length - 1, prefs.getInt("route", 0))); }
     private AudioDeviceInfo output(int type) { for (AudioDeviceInfo d : ((AudioManager) getSystemService(AUDIO_SERVICE)).getDevices(AudioManager.GET_DEVICES_OUTPUTS)) if (d.getType() == type || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES && d.getType() == AudioDeviceInfo.TYPE_WIRED_HEADSET) return d; return null; }
 
     final class Picture {
@@ -176,6 +177,7 @@ public class RadioService extends Service implements Radio.Events {
 
     /** Plays a 1 kHz tone on each phone output at each switch setting and measures it with the microphone. Never transmits. */
     void soundCheck() {
+        if (radio instanceof A3) { audioTest(); return; }
         if (sending || playing || !ready || receiving) { log("Sound check: radio busy"); return; } playing = true; log("Sound check starting. Nothing is transmitted."); flash("Sound check");
         new Thread(() -> {
             AudioManager m = (AudioManager) getSystemService(AUDIO_SERVICE); int was = m.getStreamVolume(3); AudioRecord rec = null; final int RR = 16000;
@@ -199,6 +201,13 @@ public class RadioService extends Service implements Radio.Events {
             finally { radio.probe(0); if (rec != null) { try { rec.stop(); } catch (IllegalStateException e) { } rec.release(); } m.setStreamVolume(3, was, 0); playing = false; }
         }).start();
     }
+    /** A3 Pro: opens the squelch and measures the hiss from the speaker at each audio setting. */
+    private void audioTest() {
+        if (!ready || playing) { log("Audio test: radio busy"); return; } playing = true; log("Audio test starting. Nothing is transmitted."); flash("Audio test"); final int RR = 16000; final AudioRecord[] rec = new AudioRecord[1];
+        try { rec[0] = new AudioRecord(MediaRecorder.AudioSource.MIC, RR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 32000); rec[0].startRecording(); } catch (RuntimeException e) { log("Audio test: " + e); if (rec[0] != null) rec[0].release(); playing = false; return; }
+        ((A3) radio).audioTest(() -> { short[] b = new short[RR]; int got = 0; while (got < RR) { int k = rec[0].read(b, got, RR - got); if (k <= 0) break; got += k; } double x = 0; int from = got / 2; for (int i = from + 1; i < got; i++) { double d = b[i] - b[i - 1]; x += d * d; } return got == 0 ? -1 : Math.sqrt(x / Math.max(1, got - from)); },
+            () -> { try { rec[0].stop(); } catch (IllegalStateException e) { } rec[0].release(); playing = false; log("Audio test finished"); });
+    }
     /** Strength of 1 kHz in the next n microphone samples. */
     private static double hear(AudioRecord r, int n) { short[] b = new short[n]; int got = 0; while (got < n) { int k = r.read(b, got, n - got); if (k <= 0) break; got += k; } double x = 0, y = 0; for (int i = 0; i < got; i++) { x += b[i] * Math.cos(2 * Math.PI * i / 16); y += b[i] * Math.sin(2 * Math.PI * i / 16); } return got == 0 ? -1 : 2 * Math.hypot(x, y) / got; }
     /** Why a picture cannot be sent now, or null. */
@@ -216,13 +225,14 @@ public class RadioService extends Service implements Radio.Events {
     private static long[] range(int a, int b) { long[] r = new long[b - a + 1]; for (int i = 0; i < r.length; i++) r[i] = a + i; return r; }
 
     @Override public IBinder onBind(Intent i) { return null; }
+    static String version(Context c) { try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (android.content.pm.PackageManager.NameNotFoundException e) { return "?"; } }
     @Override public void onCreate() {
         final Thread.UncaughtExceptionHandler h = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((t, e) -> { try { Port.control("/proc/dmr_int", "1"); } catch (Throwable x) { } if (h != null) h.uncaughtException(t, e); });
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> { try { Model.me.kill(); } catch (Throwable x) { } if (h != null) h.uncaughtException(t, e); });
         me = this; prefs = getSharedPreferences("s", 0); keys = Keys.load(prefs.getString("keys", ""));
-        IntentFilter sf = new IntentFilter(Intent.ACTION_SCREEN_OFF); for (String[] x : Keys.CASTS) { sf.addAction(x[1]); sf.addAction(x[2]); } registerReceiver(side, sf); squelch = prefs.getInt("squelch", 3); volume = prefs.getInt("volume", 7);
+        IntentFilter sf = new IntentFilter(Intent.ACTION_SCREEN_OFF); for (String[] x : Keys.CASTS) { sf.addAction(x[1]); sf.addAction(x[2]); } registerReceiver(side, sf); squelch = prefs.getInt("squelch", 3); volume = prefs.getInt("volume", Model.me.volume);
         try { File f = new File(getExternalFilesDir(null), "log.txt"); file = new PrintWriter(new FileWriter(f, f.length() < 2000000), true); } catch (IOException e) { file = null; }
-        log("---- S900 Radio 2.7");
+        log("---- S900 Radio " + version(this) + " on " + Model.me.name);
         lock = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "s900:radio"); lock.acquire();
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("radio", "Radio", NotificationManager.IMPORTANCE_LOW));
         startForeground(1, note()); knob();
@@ -232,7 +242,7 @@ public class RadioService extends Service implements Radio.Events {
     }
     void start() {
         if (radio != null) radio.stop();
-        ready = receiving = scanning = false; error = null; monitor = false; silence(); radio = new Radio(this); radio.power = high() ? 1 : 0;
+        ready = receiving = scanning = false; error = null; monitor = false; silence(); radio = Model.me.driver(this); radio.power = high() ? 1 : 0;
         radio.start(() -> ui.post(() -> { ready = true; radio.set(Radio.SQUELCH, squelch); radio.set(Radio.VOLUME, volume); if (dmrId() > 0) radio.identity(dmrId()); if (index >= 0 && index < list.size()) tune(list.get(index)); changed(); }));
         changed();
     }
@@ -293,6 +303,7 @@ public class RadioService extends Service implements Radio.Events {
     // Scan: stop on a signal, move on three seconds after it ends
     private final Runnable scan = new Runnable() { public void run() { if (scanning && !receiving) scanNext(); } };
     void toggleScan() {
+        if (!Model.me.scan) { flash("This radio cannot scan"); return; }
         if (sending) ptt(false);
         if (scanning) { scanning = false; ui.removeCallbacks(scan); changed(); getSystemService(NotificationManager.class).notify(1, note()); return; }
         int n = 0; for (Channel c : list) if (!c.skip) n++;
@@ -303,6 +314,7 @@ public class RadioService extends Service implements Radio.Events {
 
     // DMR finder: step through colour codes and talkgroup batches until the module reports a call
     void find(int hz) {
+        if (!Model.me.finder) return;
         scanning = false; finding = true; foundCc = -1; findHz = hz; step = -1; findSeq = seq + 1;
         List<int[]> p = new ArrayList<>();
         for (int sl = 0; sl < 3; sl++) p.add(new int[] { 1, 0, sl });

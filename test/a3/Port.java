@@ -1,0 +1,10 @@
+package org.s900.radio;
+import java.util.*; import java.util.concurrent.*;
+/** Pretends to be the A3 Pro's module, including its refusal to change settings while receiving. */
+class Port { static volatile int baud, busy; static volatile boolean enc=true, encStuck; static volatile boolean dead, on, stuck, refuse, noId; static byte[] id; static Map<String,String> ctl=new ConcurrentHashMap<>(); static List<A3.Frame> sent=Collections.synchronizedList(new ArrayList<>()); static BlockingQueue<byte[]> q=new LinkedBlockingQueue<>(); static A3.Decoder d=new A3.Decoder();
+ static int open(String p,int b){baud=b;return 5;} static void close(int f){}
+ static void emit(int op,int rw,int st,byte[] x){ byte[] b=new A3.Frame(op,rw,st,x).encode(); q.add(Arrays.copyOf(b,3)); q.add(Arrays.copyOfRange(b,3,b.length)); }
+ static int read(int f,byte[] b,int ms){ try{ byte[] x=q.poll(ms,TimeUnit.MILLISECONDS); if(x==null)return 0; System.arraycopy(x,0,b,0,x.length); return x.length;}catch(InterruptedException e){return 0;} }
+ static int write(int f,byte[] b){ d.add(b,b.length); A3.Frame p; while((p=d.next())!=null){ sent.add(p); if(dead) continue; byte[] r={}; int st=0;
+   if(p.op==37) r=new byte[]{6,0,0,1}; if(p.op==36) r=new byte[]{18,1,1,0}; if(p.op==5) r=new byte[]{4}; if(p.op==42){ if(noId) continue; id=p.data; } if(p.op==36&&id!=null) r=id; if(p.op==40) r=new byte[]{(byte)(enc?1:0)}; if(p.op==25&&!encStuck) enc=p.data[0]==1; if(p.op==4) r=new byte[]{(byte)(on?2:3)}; if(p.op==6){ if(p.st==1){ if(refuse) st=1; else { on=true; emit(6,2,0x61,p.data); continue; } } else { if(on&&!stuck){ on=false; emit(6,2,0x62,null);} continue; } } if((p.op==13||p.op==19)&&busy>0){busy--;st=1;} emit(p.op,0,st,r); } return b.length; }
+ static int control(String p,String v){ ctl.put(p.substring(p.lastIndexOf('/')+1),v); if(p.endsWith("digital_intercom")&&v.equals("0")) on=false; if(p.endsWith("digital_intercom")&&v.equals("1")){ q.add(new byte[]{0x55,0x55,0x55,0x55,0x55}); emit(26,0,0,null);} return 0; } }
