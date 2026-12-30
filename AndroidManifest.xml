@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.s900.radio" android:versionCode="18" android:versionName="2.7">
+  <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="28"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+  <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+  <application android:label="S900 Radio" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="true">
+    <activity android:name=".MainActivity" android:screenOrientation="portrait" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden|keyboard" android:windowSoftInputMode="stateHidden|adjustResize">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <service android:name=".RadioService" android:exported="false"/>
+    <service android:name=".KeyService" android:label="S900 Radio keys" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+      <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/keys"/>
+    </service>
+  </application>
+</manifest>

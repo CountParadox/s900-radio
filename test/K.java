@@ -1,0 +1,12 @@
+package org.s900.radio;
+public class K { static void ok(boolean b,String s){System.out.println((b?"ok   ":"FAIL ")+s);} 
+ public static void main(String[] x){
+  Keys.Learner l=new Keys.Learner(); l.add("k:268:0",true,0); l.add("k:142:88",true,1); l.add(Keys.MAIN,true,2); ok(!l.done(9999)&&l.best()==null,"stuck big key is ignored while teaching");
+  l.add("k:131:59",true,900); l.add("k:141:87",true,1000); l.add("b:ptt",true,1010); ok(!l.done(1700),"waits for release"); l.add("k:141:87",false,1800); l.add("b:ptt",false,1810); ok(!l.done(2000)&&l.done(2500)&&l.best().signal.equals("b:ptt")&&l.best().up,"broadcast with release wins");
+  l=new Keys.Learner(); l.add("b:sos",true,0); l.add("k:140:86",true,5); l.add("k:140:86",false,200); ok(l.best().signal.equals("k:140:86"),"release beats broadcast without one");
+  l=new Keys.Learner(); l.add("b:swptt",true,0); ok(!l.done(2900)&&l.done(3100)&&!l.best().up,"press-only key is found, not PTT"); l=new Keys.Learner(); l.add("k:5:5",false,0); ok(l.best()==null,"stray release ignored");
+  Keys k=new Keys(); k.put(new Keys.Key("b:ptt","Top side\tkey","ptt",true)); k.put(new Keys.Key("k:1:2","B","zone",false)); k.put(new Keys.Key("b:ptt","Top side key","scan",true)); Keys m=Keys.load(k.save()); ok(m.all.size()==2+Keys.PRESET.length&&m.find("b:ptt").act.equals("scan")&&m.find("b:ptt").label.equals("Top side key")&&!m.find("k:1:2").up,"save and load"); 
+  ok(Keys.load("k:1:2\tptt\t0\tX\n").find("k:1:2").act.equals("none")&&Keys.load("junk\n").all.size()==Keys.PRESET.length&&Keys.load("k:27:212\tzone\t1\tR\n").find("k:27:212").act.equals("zone")&&Keys.load("").find("b:volup").act.equals("volup")&&Keys.load("k:267:231\tzone\t1\tMine\nk:24:115\tscan\t1\tV\n").find("b:p0").act.equals("zone")&&Keys.load("k:24:115\tscan\t1\tV\n").find("b:p1").act.equals("scan")&&Keys.load("k:131:59\tptt\t1\tV\n").find("b:volup").act.equals("none"),"bad data is safe, no PTT without a release");
+  SideKey s=new SideKey(); s.wait=250; s.down(); s.up(); s.down(); ok(s.wait==500&&s.held(),"chatter lengthens the wait"); s.up(); ok(s.settled()==-1,"then releases");
+  java.util.List<Long> g=java.util.Arrays.asList(0L,505L,1101L,9L); ok(Keys.step(g,505,1)==1101&&Keys.step(g,1101,1)==9&&Keys.step(g,9,-1)==1101&&Keys.step(g,0,1)==9&&Keys.step(g,0,-1)==1101&&Keys.step(java.util.Arrays.asList(5L),5,1)==5,"talkgroup steps wrap and skip All");
+  ok(Keys.ACTS.length==Keys.NAMES.length,"actions named"); } }

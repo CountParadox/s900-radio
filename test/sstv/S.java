@@ -1,0 +1,6 @@
+package org.s900.radio;
+import java.awt.*; import java.awt.image.*; import java.io.*; import javax.imageio.*; import javax.sound.sampled.*;
+public class S { public static void main(String[] a) throws Exception { for(int m=0;m<3;m++){ int H=Sstv.LINES[m]; BufferedImage b=new BufferedImage(320,H,1); Graphics2D g=b.createGraphics();
+ for(int x=0;x<320;x++){ g.setColor(Color.getHSBColor(x/320f,1,1)); g.drawLine(x,20,x,110); g.setColor(new Color(x*255/319,x*255/319,x*255/319)); g.drawLine(x,110,x,150);} Color[] c={Color.RED,Color.GREEN,Color.BLUE,Color.WHITE,Color.BLACK,Color.YELLOW}; for(int i=0;i<6;i++){g.setColor(c[i]);g.fillRect(i*54,150,54,H-150);} g.setColor(Color.BLACK); g.fillRect(0,0,320,20); g.setColor(Color.WHITE); g.setFont(new Font("SansSerif",1,16)); g.drawString("VK2EVA test "+Sstv.MODES[m],6,16);
+ int[] px=b.getRGB(0,0,320,H,null,0,320); ByteArrayOutputStream o=new ByteArrayOutputStream(); boolean ok=Sstv.send(px,m,(s,n)->{for(int i=0;i<n;i++){o.write(s[i]);o.write(s[i]>>8);}return true;}); byte[] w=o.toByteArray();
+ AudioSystem.write(new AudioInputStream(new ByteArrayInputStream(w),new AudioFormat(44100,16,1,true,false),w.length/2),AudioFileFormat.Type.WAVE,new File("/tmp/sv/m"+m+".wav")); ImageIO.write(b,"png",new File("/tmp/sv/in"+m+".png")); System.out.println(Sstv.MODES[m]+" "+w.length/2/44100.0+" s "+ok);} } }
